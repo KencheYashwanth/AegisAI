@@ -18,6 +18,7 @@ from app.api.deps import get_current_user, get_db, require_admin
 from app.api.routes_analysis import network_agent, user_behavior_agent
 from app.core.config import get_settings
 from app.core.constants import Collections, InputCategory
+from app.core.ownership import assert_can_access
 from app.core.rate_limit import strict_rate_limit_dependency
 from app.schemas.agents import NetworkFlowInput, UserBehaviorAnalysisInput, UserBehaviorEvent
 from app.services.analysis_persistence import persist_single_agent_result
@@ -115,17 +116,19 @@ async def update_alert_status(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> Dict[str, Any]:
+    existing = await db[Collections.ALERTS].find_one({"alert_id": alert_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Alert '{alert_id}' not found.",
+        )
+    assert_can_access(existing, current_user, resource="alert")
     updated = await db[Collections.ALERTS].find_one_and_update(
         {"alert_id": alert_id},
         {"$set": {"status": payload.status, "updated_at": datetime.now(timezone.utc)}},
         return_document=True,
         projection={"_id": 0},
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Alert '{alert_id}' not found.",
-        )
     return updated
 
 

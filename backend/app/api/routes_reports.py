@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_user, get_db, require_admin
 from app.api.routes_investigations import orchestrator
 from app.core.constants import Collections
+from app.core.ownership import assert_can_access, owner_fields, scope_query
 from app.llm.analyst import SecurityLLMAnalyst
 from app.reports.generator import build_json_report, build_markdown_report
 from app.schemas.common import PaginatedResponse
@@ -109,6 +110,7 @@ async def create_report(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Incident '{payload.incident_id}' not found.",
         )
+    assert_can_access(incident, current_user, resource="incident")
 
     approvals = await (
         db[Collections.ADMINISTRATOR_APPROVALS]
@@ -128,6 +130,7 @@ async def create_report(
         "report_id": report_id,
         "incident_id": payload.incident_id,
         "generated_by": current_user["user_id"],
+        **owner_fields(current_user),
         "format": payload.format,
         "title": f"Security Report: {incident.get('title', payload.incident_id)}",
         "content": content,
@@ -158,7 +161,7 @@ async def list_reports(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> PaginatedResponse:
-    query: Dict[str, Any] = {}
+    query: Dict[str, Any] = scope_query(current_user)
     if incident_id:
         query["incident_id"] = incident_id
     total = await db[Collections.SECURITY_REPORTS].count_documents(query)
@@ -185,6 +188,7 @@ async def get_report(
     doc = await db[Collections.SECURITY_REPORTS].find_one({"report_id": report_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
+    assert_can_access(doc, current_user, resource="report")
     return doc
 
 
@@ -200,6 +204,7 @@ async def download_report(
     doc = await db[Collections.SECURITY_REPORTS].find_one({"report_id": report_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
+    assert_can_access(doc, current_user, resource="report")
 
     if doc["format"] == "markdown":
         body = str(doc["content"])

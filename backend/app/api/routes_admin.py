@@ -6,6 +6,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.api.deps import get_current_user, get_db, require_admin
 from app.core.constants import ApprovalStatus, Collections, ThreatSeverity, UserRole
+from app.core.ownership import is_admin, scope_query
 from app.schemas.auth import AdminUserUpdateRequest, UserResponse
 from app.schemas.common import PaginatedResponse
 from app.schemas.security import DashboardStatsResponse
@@ -23,35 +24,46 @@ async def get_dashboard_stats(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> DashboardStatsResponse:
-    total_submissions = await db[Collections.SECURITY_SUBMISSIONS].count_documents({})
-    total_alerts = await db[Collections.ALERTS].count_documents({})
-    total_incidents = await db[Collections.CONSOLIDATED_INCIDENTS].count_documents({})
+    artefact_scope = scope_query(current_user)
+    submission_scope = scope_query(current_user, field="submitted_by")
+
+    total_submissions = await db[Collections.SECURITY_SUBMISSIONS].count_documents(submission_scope)
+    total_alerts = await db[Collections.ALERTS].count_documents(artefact_scope)
+    total_incidents = await db[Collections.CONSOLIDATED_INCIDENTS].count_documents(artefact_scope)
     pending_approvals = await db[Collections.ADMINISTRATOR_APPROVALS].count_documents(
-        {"status": ApprovalStatus.PENDING.value}
+        {**artefact_scope, "status": ApprovalStatus.PENDING.value}
     )
-    total_users = await db[Collections.USERS].count_documents({})
-    total_reports = await db[Collections.SECURITY_REPORTS].count_documents({})
+    total_users = (
+        await db[Collections.USERS].count_documents({}) if is_admin(current_user) else 0
+    )
+    total_reports = await db[Collections.SECURITY_REPORTS].count_documents(artefact_scope)
 
     # Aggregate real incident counts by severity
     severity_breakdown = {level.value: 0 for level in ThreatSeverity}
-    async for row in db[Collections.CONSOLIDATED_INCIDENTS].aggregate(
-        [{"$group": {"_id": "$severity", "count": {"$sum": 1}}}]
-    ):
+    incident_pipeline = (
+        [{"$match": artefact_scope}, {"$group": {"_id": "$severity", "count": {"$sum": 1}}}]
+        if artefact_scope
+        else [{"$group": {"_id": "$severity", "count": {"$sum": 1}}}]
+    )
+    async for row in db[Collections.CONSOLIDATED_INCIDENTS].aggregate(incident_pipeline):
         key = row.get("_id")
         if key in severity_breakdown:
             severity_breakdown[key] = row["count"]
 
     # Aggregate real submissions by category
     category_breakdown: Dict[str, int] = {}
-    async for row in db[Collections.SECURITY_SUBMISSIONS].aggregate(
-        [{"$group": {"_id": "$category", "count": {"$sum": 1}}}]
-    ):
+    submission_pipeline = (
+        [{"$match": submission_scope}, {"$group": {"_id": "$category", "count": {"$sum": 1}}}]
+        if submission_scope
+        else [{"$group": {"_id": "$category", "count": {"$sum": 1}}}]
+    )
+    async for row in db[Collections.SECURITY_SUBMISSIONS].aggregate(submission_pipeline):
         if row.get("_id"):
             category_breakdown[str(row["_id"])] = row["count"]
 
     recent_incidents = await (
         db[Collections.CONSOLIDATED_INCIDENTS]
-        .find({}, {"_id": 0})
+        .find(artefact_scope, {"_id": 0})
         .sort("created_at", -1)
         .limit(5)
         .to_list(length=5)

@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user, get_db, require_admin
 from app.core.constants import ApprovalStatus, Collections
+from app.core.ownership import assert_can_access, scope_query
 from app.core.rate_limit import strict_rate_limit_dependency
 from app.llm.analyst import SecurityLLMAnalyst
 from app.orchestration.workflow import AegisOrchestrator
@@ -85,7 +86,7 @@ async def list_incidents(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> PaginatedResponse:
-    query: Dict[str, Any] = {}
+    query: Dict[str, Any] = scope_query(current_user)
     if severity:
         query["severity"] = severity
     if status_filter:
@@ -120,6 +121,7 @@ async def get_incident(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Incident '{incident_id}' not found.",
         )
+    assert_can_access(doc, current_user, resource="incident")
     approvals = await (
         db[Collections.ADMINISTRATOR_APPROVALS]
         .find({"incident_id": incident_id}, {"_id": 0})
@@ -180,18 +182,19 @@ async def get_agent_activity(
     ]
     agents_summary = []
     for name, ml_loaded in agent_defs:
-        total_runs = await db[Collections.AGENT_EXECUTION_LOGS].count_documents({"agent_name": name})
+        base_q = scope_query(current_user, {"agent_name": name})
+        total_runs = await db[Collections.AGENT_EXECUTION_LOGS].count_documents(base_q)
         completed_runs = await db[Collections.AGENT_EXECUTION_LOGS].count_documents(
-            {"agent_name": name, "status": "completed"}
+            {**base_q, "status": "completed"}
         )
         failed_runs = await db[Collections.AGENT_EXECUTION_LOGS].count_documents(
-            {"agent_name": name, "status": "failed"}
+            {**base_q, "status": "failed"}
         )
         skipped_runs = await db[Collections.AGENT_EXECUTION_LOGS].count_documents(
-            {"agent_name": name, "status": "skipped"}
+            {**base_q, "status": "skipped"}
         )
         latest = await db[Collections.AGENT_EXECUTION_LOGS].find_one(
-            {"agent_name": name},
+            base_q,
             {"_id": 0},
             sort=[("started_at", -1)],
         )

@@ -99,27 +99,32 @@ class MongoDBManager:
             ],
             Collections.ALERTS: [
                 IndexModel([("alert_id", ASCENDING)], unique=True, name="idx_alert_id_unique"),
+                IndexModel([("owner_id", ASCENDING)], name="idx_alert_owner"),
                 IndexModel([("severity", ASCENDING)], name="idx_alert_severity"),
                 IndexModel([("status", ASCENDING)], name="idx_alert_status"),
                 IndexModel([("created_at", DESCENDING)], name="idx_alert_created_at"),
             ],
             Collections.CONSOLIDATED_INCIDENTS: [
                 IndexModel([("incident_id", ASCENDING)], unique=True, name="idx_inc_id_unique"),
+                IndexModel([("owner_id", ASCENDING)], name="idx_inc_owner"),
                 IndexModel([("severity", ASCENDING)], name="idx_inc_severity"),
                 IndexModel([("status", ASCENDING)], name="idx_inc_status"),
                 IndexModel([("updated_at", DESCENDING)], name="idx_inc_updated_at"),
             ],
             Collections.AGENT_EXECUTION_LOGS: [
                 IndexModel([("submission_id", ASCENDING)], name="idx_exec_sub_id"),
+                IndexModel([("owner_id", ASCENDING)], name="idx_exec_owner"),
                 IndexModel([("agent_name", ASCENDING)], name="idx_exec_agent"),
                 IndexModel([("status", ASCENDING)], name="idx_exec_status"),
             ],
             Collections.SECURITY_REPORTS: [
                 IndexModel([("report_id", ASCENDING)], unique=True, name="idx_rep_id_unique"),
+                IndexModel([("owner_id", ASCENDING)], name="idx_rep_owner"),
                 IndexModel([("incident_id", ASCENDING)], name="idx_rep_inc_id"),
             ],
             Collections.ADMINISTRATOR_APPROVALS: [
                 IndexModel([("approval_id", ASCENDING)], unique=True, name="idx_app_id_unique"),
+                IndexModel([("owner_id", ASCENDING)], name="idx_app_owner"),
                 IndexModel([("incident_id", ASCENDING)], name="idx_app_inc_id"),
                 IndexModel([("status", ASCENDING)], name="idx_app_status"),
                 IndexModel([("requested_at", DESCENDING)], name="idx_app_requested_at"),

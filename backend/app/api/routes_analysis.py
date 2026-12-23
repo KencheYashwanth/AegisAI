@@ -21,6 +21,7 @@ from app.agents.user_behavior_agent.agent import UserBehaviorAgent
 from app.api.deps import get_current_user, get_db
 from app.core.config import get_settings
 from app.core.constants import ALLOWED_UPLOAD_EXTENSIONS, Collections, InputCategory
+from app.core.ownership import scope_query
 from app.core.rate_limit import rate_limit_dependency
 from app.schemas.agents import (
     AgentFinding,
@@ -211,7 +212,7 @@ async def list_alerts(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> PaginatedResponse:
-    query: Dict[str, Any] = {}
+    query: Dict[str, Any] = scope_query(current_user)
     if severity:
         query["severity"] = severity
     if status_filter:

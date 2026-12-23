@@ -14,6 +14,7 @@ from app.core.constants import (
     SubmissionStatus,
     ThreatSeverity,
 )
+from app.core.ownership import owner_fields
 from app.services.analysis_persistence import DOMAIN_COLLECTION_MAP
 from app.services.audit_service import record_audit_event
 
@@ -41,6 +42,7 @@ async def persist_orchestrated_investigation(
 ) -> List[str]:
     """Persist submission, per-agent findings, logs, alerts, incident & pending approvals."""
     now = datetime.now(timezone.utc)
+    owner = owner_fields(current_user)
     final = result_state["final_result"]
     sub_id = final["submission_id"]
     incident = result_state.get("consolidated_incident")
@@ -76,6 +78,7 @@ async def persist_orchestrated_investigation(
                 "execution_id": f"EXE-{uuid.uuid4().hex[:12].upper()}",
                 "submission_id": sub_id,
                 "incident_id": incident_id,
+                **owner,
                 "agent_name": agent_name,
                 "status": meta.get("status"),
                 "duration_ms": meta.get("duration_ms", 0.0),
@@ -92,6 +95,7 @@ async def persist_orchestrated_investigation(
         col_name = DOMAIN_COLLECTION_MAP.get(f["category"])
         if col_name:
             doc = dict(f)
+            doc.update(owner)
             doc["created_at"] = now
             await db[col_name].insert_one(doc)
         if f.get("is_suspicious"):
@@ -100,6 +104,7 @@ async def persist_orchestrated_investigation(
                     "alert_id": f"ALT-{uuid.uuid4().hex[:10].upper()}",
                     "submission_id": sub_id,
                     "incident_id": incident_id,
+                    **owner,
                     "agent_name": f["agent_name"],
                     "category": f["category"],
                     "severity": _alert_severity_from_finding(f),
@@ -117,6 +122,7 @@ async def persist_orchestrated_investigation(
     approval_ids: List[str] = []
     if incident is not None:
         inc_doc = dict(incident)
+        inc_doc.update(owner)
         inc_doc["llm_analysis"] = final.get("llm_analysis")
         inc_doc["recommended_actions"] = final.get("recommended_actions") or []
         inc_doc["findings"] = findings
@@ -131,6 +137,7 @@ async def persist_orchestrated_investigation(
                 {
                     "approval_id": approval_id,
                     "incident_id": incident_id,
+                    **owner,
                     "proposed_action": action,
                     "status": ApprovalStatus.PENDING.value,
                     "reviewed_by": None,

@@ -5,10 +5,31 @@
 
 ## 1. REST API Endpoints
 
-> **RBAC & Visibility Policy:**
-> - **Owner-scoped:** `GET /submissions` and `GET /submissions/{id}` restrict standard users to their own submissions (admins see all).
-> - **SOC-wide analyst visibility:** `GET /alerts`, `GET /incidents`, `GET /reports`, and `PATCH /alerts/{id}/status` are intentionally visible to authenticated SOC analysts for collaborative triage.
-> - **Admin-only governance:** Incident status changes (`PATCH /incidents/{id}/status`), LLM regeneration, response approvals/rejections, user management, and audit logs require `role="admin"`.
+> **RBAC & Visibility Policy:** See Section **1c. Per-User Analysis Isolation** below.
+
+### 1c. Per-User Analysis Isolation
+
+Every artefact produced by an analysis carries `owner_id` and `owner_email` (submissions retain `submitted_by`). Helpers live in `backend/app/core/ownership.py`: `OWNER_FIELD`, `is_admin(user)`, `owner_fields(user)`, `scope_query(current_user, query=None, field="owner_id")`, and `assert_can_access(doc, current_user, field="owner_id", resource="resource")`.
+
+| Endpoint | Analyst (`role="user"`) | Admin (`role="admin"`) |
+|----------|-------------------------|------------------------|
+| `GET /api/v1/submissions` / `/{id}` | Own (`submitted_by`) | All |
+| `GET /api/v1/alerts` | Own (`owner_id`) | All |
+| `PATCH /api/v1/alerts/{id}/status` | Own (`403` on others) | All |
+| `GET /api/v1/incidents` | Own (`owner_id`) | All |
+| `GET /api/v1/incidents/{id}` | Own (`403` on others/unowned) | All |
+| `GET /api/v1/agents/activity` | Own execution logs | All |
+| `POST /api/v1/reports` | Own incidents only (`403` on others) | Any incident |
+| `GET /api/v1/reports` / `/{id}` / `/download` | Own (`403` on others) | All |
+| `GET /api/v1/dashboard/stats` | Own totals; `total_users=0` | Platform-wide totals |
+| `PATCH /api/v1/incidents/{id}/status`, `/regenerate-analysis`, `/admin/*` | `403 Forbidden` | Allowed |
+
+Backfill legacy documents missing `owner_id`:
+```powershell
+cd "D:\Major Project\AegisAI\backend"
+.\.venv\Scripts\python.exe -m app.scripts.backfill_ownership --dry-run
+.\.venv\Scripts\python.exe -m app.scripts.backfill_ownership
+```
 
 ### Root & Health
 | Method | Path | Auth | Description |
@@ -95,9 +116,9 @@ Indexes are ensured automatically at startup in `backend/app/database/mongodb.py
 | 4 | `phishing_analysis_results` | `submission_id`, `created_at` | Agent 2 URL & email findings |
 | 5 | `malware_analysis_results` | `submission_id`, `hashes.sha256` | Agent 3 static hashes, entropy & `.quar` ref |
 | 6 | `user_activity_analysis_results` | `submission_id`, `account_id`, `created_at` | Agent 4 behavioral anomaly findings |
-| 7 | `alerts` | `alert_id` (unique), `severity`, `status`, `created_at` | Per-agent alerts linked by `incident_id` |
-| 8 | `consolidated_incidents` | `incident_id` (unique), `severity`, `status`, `updated_at` | Correlated dossiers, severity breakdown & LLM analysis |
-| 9 | `agent_execution_logs` | `submission_id`, `agent_name`, `status` | Per-node duration, status (`completed`/`skipped`/`failed`) & errors |
-| 10 | `security_reports` | `report_id` (unique), `incident_id` | Saved Markdown & JSON security reports |
-| 11 | `administrator_approvals` | `approval_id` (unique), `incident_id`, `status`, `requested_at` | Human-in-the-loop approval queue & outcomes |
+| 7 | `alerts` | `alert_id` (unique), `owner_id`, `severity`, `status`, `created_at` | Per-agent alerts linked by `incident_id` |
+| 8 | `consolidated_incidents` | `incident_id` (unique), `owner_id`, `severity`, `status`, `updated_at` | Correlated dossiers, severity breakdown & LLM analysis |
+| 9 | `agent_execution_logs` | `submission_id`, `owner_id`, `agent_name`, `status` | Per-node duration, status (`completed`/`skipped`/`failed`) & errors |
+| 10 | `security_reports` | `report_id` (unique), `owner_id`, `incident_id` | Saved Markdown & JSON security reports |
+| 11 | `administrator_approvals` | `approval_id` (unique), `owner_id`, `incident_id`, `status`, `requested_at` | Human-in-the-loop approval queue & outcomes |
 | 12 | `audit_logs` | `timestamp`, `actor_id`, `resource_id` | Immutable security & governance audit trail |

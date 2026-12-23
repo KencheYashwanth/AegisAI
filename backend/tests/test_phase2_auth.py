@@ -129,10 +129,19 @@ class FakeCollection:
         return FakeCursor(matched, projection)
 
     def aggregate(self, pipeline: List[Dict[str, Any]]) -> FakeAggregateCursor:
+        docs = self.docs
+        group_stage = None
+        for stage in pipeline:
+            if "$match" in stage:
+                match_q = stage["$match"]
+                docs = [d for d in docs if self._match(d, match_q)]
+            elif "$group" in stage:
+                group_stage = stage["$group"]
+        if group_stage is None:
+            return FakeAggregateCursor([])
         counts: Dict[Any, int] = {}
-        group_stage = pipeline[0]["$group"]
         field = group_stage["_id"].lstrip("$")
-        for doc in self.docs:
+        for doc in docs:
             key = doc.get(field)
             counts[key] = counts.get(key, 0) + 1
         return FakeAggregateCursor([{"_id": k, "count": v} for k, v in counts.items()])
@@ -261,7 +270,7 @@ def test_register_login_me_and_rbac(test_client_and_db):
     assert stats.status_code == 200
     body = stats.json()
     assert body["total_submissions"] == 1
-    assert body["total_users"] == 1
+    assert body["total_users"] == 0
     assert body["category_breakdown"]["url"] == 1
 
     # 9. Promote user to admin directly in fake DB to verify admin RBAC routes

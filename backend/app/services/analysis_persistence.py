@@ -14,6 +14,7 @@ from app.core.constants import (
     SubmissionStatus,
     ThreatSeverity,
 )
+from app.core.ownership import owner_fields
 from app.schemas.agents import AgentFinding
 from app.services.audit_service import record_audit_event
 
@@ -51,6 +52,7 @@ async def persist_single_agent_result(
 ) -> Optional[Dict[str, Any]]:
     """Save submission, execution log, domain result, optional alert, and audit event."""
     now = datetime.now(timezone.utc)
+    owner = owner_fields(current_user)
     submission_status = (
         SubmissionStatus.ANALYZED.value if finding.is_suspicious else SubmissionStatus.BENIGN.value
     )
@@ -70,6 +72,7 @@ async def persist_single_agent_result(
 
     target_collection = DOMAIN_COLLECTION_MAP[category]
     finding_doc = finding.model_dump(mode="json")
+    finding_doc.update(owner)
     finding_doc["created_at"] = now
     await db[target_collection].insert_one(finding_doc)
 
@@ -77,6 +80,7 @@ async def persist_single_agent_result(
         {
             "execution_id": f"EXE-{uuid.uuid4().hex[:12].upper()}",
             "submission_id": finding.submission_id,
+            **owner,
             "agent_name": finding.agent_name,
             "status": AgentExecutionStatus.COMPLETED.value,
             "duration_ms": finding.duration_ms,
@@ -93,6 +97,7 @@ async def persist_single_agent_result(
         alert_doc = {
             "alert_id": f"ALT-{uuid.uuid4().hex[:10].upper()}",
             "submission_id": finding.submission_id,
+            **owner,
             "agent_name": finding.agent_name,
             "category": category,
             "severity": _hint_severity_from_finding(finding),

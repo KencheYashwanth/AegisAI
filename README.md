@@ -26,6 +26,7 @@
 - [x] **Phase 6:** React.js + Vite Dark SOC Dashboard (all 9 routed pages — 7 authenticated + Login/Register — connected to live APIs with `React.lazy()` code splitting)
 - [x] **Phase 7:** Full-Stack Verification (`26/26` pytest in `16.5s`, `3/3` Vitest smoke tests, `8/8` live E2E MongoDB + Gemini scenario, `37` OpenAPI routes, zero-warning `vite build`)
 - [x] **Phase 8:** Final Documentation, Production Ops Upgrades (Model Registry, optional VirusTotal/AbuseIPDB enrichment, CSV batch ingestion, Docker Compose, GitHub Actions CI & PowerShell launcher)
+- [x] **Phase 9:** Per-User Analysis Isolation (`owner_id` / `owner_email` stamping, scoped reads & dashboard stats, `403` cross-owner checks, MongoDB `owner_id` indexes, backfill migration CLI & real-Mongo isolation test; `3` live MongoDB checks)
 
 ---
 

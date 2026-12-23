@@ -22,6 +22,7 @@ import {
   YAxis,
 } from 'recharts';
 import { formatDateTime, ModeBadge, SeverityBadge, StatusBadge } from '../components/Badges';
+import { useAuth } from '../context/AuthContext';
 import { AegisAPI, getApiErrorMessage } from '../services/api';
 
 const SEVERITY_COLORS = {
@@ -35,6 +36,7 @@ const SEVERITY_COLORS = {
 const CATEGORY_COLORS = ['#38bdf8', '#10b981', '#a78bfa', '#f59e0b', '#f97316', '#ef4444'];
 
 export function DashboardPage() {
+  const { isAdmin } = useAuth();
   const [stats, setStats] = useState(null);
   const [agents, setAgents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -83,7 +85,8 @@ export function DashboardPage() {
         <div>
           <h1>Security Dashboard</h1>
           <p className="page-subtitle">
-            Live metrics aggregated directly from MongoDB — zero hardcoded statistics.
+            Live metrics aggregated directly from MongoDB — zero hardcoded statistics.{' '}
+            {isAdmin ? 'Showing platform-wide totals.' : 'Showing only your own analyses.'}
           </p>
         </div>
         <div className="row">
