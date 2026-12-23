@@ -36,6 +36,7 @@ class InMemoryRateLimiter:
 
 
 _limiter: InMemoryRateLimiter | None = None
+_strict_limiter: InMemoryRateLimiter | None = None
 
 
 def get_rate_limiter() -> InMemoryRateLimiter:
@@ -49,7 +50,26 @@ def get_rate_limiter() -> InMemoryRateLimiter:
     return _limiter
 
 
+def get_strict_rate_limiter() -> InMemoryRateLimiter:
+    """Tighter limit for expensive orchestration, batch CSV, LLM & threat-intel routes."""
+    global _strict_limiter
+    if _strict_limiter is None:
+        settings = get_settings()
+        strict_limit = max(min(settings.RATE_LIMIT_REQUESTS_PER_MINUTE // 4, 20), 5)
+        _strict_limiter = InMemoryRateLimiter(
+            max_requests=strict_limit,
+            window_seconds=60,
+        )
+    return _strict_limiter
+
+
 def rate_limit_dependency(request: Request) -> None:
     client_host = request.client.host if request.client else "unknown"
     key = f"{client_host}:{request.url.path}"
     get_rate_limiter().check(key)
+
+
+def strict_rate_limit_dependency(request: Request) -> None:
+    client_host = request.client.host if request.client else "unknown"
+    key = f"strict:{client_host}:{request.url.path}"
+    get_strict_rate_limiter().check(key)

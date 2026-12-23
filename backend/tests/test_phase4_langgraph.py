@@ -288,3 +288,35 @@ def test_graph_architecture_endpoint(admin_and_user_clients):
     assert "llm_analyst_node" in body["nodes"]
     assert "finalize_result" in body["nodes"]
     assert "graph" in body["mermaid"] or "flowchart" in body["mermaid"]
+
+
+def test_pairwise_temporal_proximity_survives_outlier_timestamp():
+    from app.correlation.engine import correlate_findings
+    from app.schemas.agents import AgentFinding, CorrelationEntities
+
+    def _mk(agent: str, cat: str, ts: str, acct: str = "alice"):
+        return AgentFinding(
+            result_id=f"R-{agent}",
+            submission_id="SUB-PAIR",
+            agent_name=agent,
+            category=cat,
+            is_suspicious=True,
+            verdict="suspicious",
+            confidence=0.7,
+            evidence_strength="moderate",
+            detection_mode="rule_based_baseline",
+            entities=CorrelationEntities(account_ids=[acct], timestamps=[ts]),
+            summary="Synthetic test finding.",
+        )
+
+    findings = [
+        _mk("phishing_agent", "email", "2026-12-20T10:00:00Z"),
+        _mk("network_agent", "network", "2026-12-20T10:05:00Z"),
+        _mk("user_behavior_agent", "user_behavior", "2026-12-20T03:00:00Z"),  # 7h outlier
+    ]
+    corr = correlate_findings(findings, time_window_minutes=60, threshold=0.55)
+    rule_ids = {m.rule_id for m in corr.matches}
+    assert "CORR_SHARED_ACCOUNT_ID" in rule_ids
+    assert "CORR_WIDE_ACCOUNT_BLAST_RADIUS" in rule_ids
+    assert "CORR_TEMPORAL_PROXIMITY" in rule_ids
+    assert corr.correlated is True

@@ -16,11 +16,43 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Install backend dependencies
         run: pip install -r requirements.txt
-      - name: Run pytest suite
+      - name: Run unit pytest suite
         run: pytest -v
+
+  backend-live-mongo:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DB_NAME: aegisai_ci_test
+      JWT_SECRET_KEY: ci-only-ephemeral-secret-key-for-github-actions-testing-123456
+      LLM_PROVIDER: fallback
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+      - name: Run live MongoDB integration checks
+        run: |
+          python -m tests.live_mongo_check
+          python -m tests.live_v1_ops_check
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -36,5 +68,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend dependencies
         run: npm ci
+      - name: Run frontend smoke tests
+        run: npm test
       - name: Production Vite build
         run: npm run build

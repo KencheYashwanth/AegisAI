@@ -5,6 +5,11 @@
 
 ## 1. REST API Endpoints
 
+> **RBAC & Visibility Policy:**
+> - **Owner-scoped:** `GET /submissions` and `GET /submissions/{id}` restrict standard users to their own submissions (admins see all).
+> - **SOC-wide analyst visibility:** `GET /alerts`, `GET /incidents`, `GET /reports`, and `PATCH /alerts/{id}/status` are intentionally visible to authenticated SOC analysts for collaborative triage.
+> - **Admin-only governance:** Incident status changes (`PATCH /incidents/{id}/status`), LLM regeneration, response approvals/rejections, user management, and audit logs require `role="admin"`.
+
 ### Root & Health
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|

@@ -55,7 +55,9 @@ class UserBehaviorAgent:
     """Specialized agent for anomalous user activity and account misuse detection."""
 
     def __init__(self) -> None:
-        self._model, self._model_meta = load_model_artifact("user_behavior_iforest.joblib")
+        self._model, self._model_meta = load_model_artifact(
+            "user_behavior_iforest.joblib", expected_features=UBA_FEATURE_ORDER
+        )
 
     def analyze(self, payload: UserBehaviorAnalysisInput, submission_id: str) -> AgentFinding:
         start = time.perf_counter()

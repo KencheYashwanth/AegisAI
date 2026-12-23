@@ -10,10 +10,16 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any, Dict, List, Optional
 
 from app.core.config import get_settings
-from app.llm.prompts import SYSTEM_INSTRUCTION, build_compact_evidence_payload, build_user_prompt
+from app.llm.prompts import (
+    PROMPT_VERSION,
+    SYSTEM_INSTRUCTION,
+    build_compact_evidence_payload,
+    build_user_prompt,
+)
 from app.schemas.llm_and_reports import (
     LLMAnalystContent,
     LLMAnalystReport,
@@ -132,6 +138,7 @@ def _build_offline_fallback(
         recommended_mitigations=mitigations[:10],
         provider_mode="offline_evidence_fallback",
         model_name="deterministic-grounded-template-v1",
+        prompt_version=PROMPT_VERSION,
         fallback_reason=fallback_reason,
     )
 
@@ -158,28 +165,56 @@ class SecurityLLMAnalyst:
 
         settings = get_settings()
         model_name = settings.LLM_MODEL_NAME.strip() or "gemini-3.5-flash-lite"
-        client = genai.Client(api_key=settings.LLM_API_KEY.strip())
+        # Explicit 20s HTTP timeout so a stalled upstream call never hangs a worker
+        client = genai.Client(
+            api_key=settings.LLM_API_KEY.strip(),
+            http_options=types.HttpOptions(timeout=20000),
+        )
         prompt = build_user_prompt(evidence)
+        config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTION,
+            temperature=0.1,
+            max_output_tokens=1500,
+            response_mime_type="application/json",
+        )
 
-        response = client.models.generate_content(
-            model=model_name,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_INSTRUCTION,
-                temperature=0.1,
-                response_mime_type="application/json",
-            ),
-        )
-        raw_text = response.text or ""
-        cleaned = _strip_json_fences(raw_text)
-        parsed_json = json.loads(cleaned)
-        validated = LLMAnalystContent.model_validate(parsed_json)
-        return LLMAnalystReport(
-            **validated.model_dump(),
-            provider_mode="gemini_live",
-            model_name=model_name,
-            fallback_reason=None,
-        )
+        # Bounded retry with short exponential backoff on transient 429/5xx/timeout errors
+        max_attempts = 2
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, max_attempts + 1):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=config,
+                )
+                raw_text = response.text or ""
+                cleaned = _strip_json_fences(raw_text)
+                parsed_json = json.loads(cleaned)
+                validated = LLMAnalystContent.model_validate(parsed_json)
+                return LLMAnalystReport(
+                    **validated.model_dump(),
+                    provider_mode="gemini_live",
+                    model_name=model_name,
+                    prompt_version=PROMPT_VERSION,
+                    fallback_reason=None,
+                )
+            except Exception as exc:
+                last_exc = exc
+                msg = str(exc).lower()
+                is_transient = any(tok in msg for tok in ("429", "503", "504", "timeout", "unavailable"))
+                if not is_transient or attempt == max_attempts:
+                    raise
+                sleep_s = 1.0 * attempt
+                logger.warning(
+                    "Transient Gemini error on attempt %d/%d (%s); retrying in %.1fs.",
+                    attempt,
+                    max_attempts,
+                    type(exc).__name__,
+                    sleep_s,
+                )
+                time.sleep(sleep_s)
+        raise last_exc or RuntimeError("Gemini request failed.")
 
     def analyze_state(self, state: Dict[str, Any]) -> Dict[str, Any]:
         """LangGraph callback: returns validated JSON dict for `llm_explanation`."""

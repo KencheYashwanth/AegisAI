@@ -12,11 +12,13 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user, get_db, require_admin
 from app.api.routes_analysis import network_agent, user_behavior_agent
 from app.core.config import get_settings
 from app.core.constants import Collections, InputCategory
+from app.core.rate_limit import strict_rate_limit_dependency
 from app.schemas.agents import NetworkFlowInput, UserBehaviorAnalysisInput, UserBehaviorEvent
 from app.services.analysis_persistence import persist_single_agent_result
 from app.services.threat_intel import ThreatIntelService
@@ -89,6 +91,7 @@ async def get_threat_intel_status(
 
 @router.post(
     "/threat-intel/enrich",
+    dependencies=[Depends(strict_rate_limit_dependency)],
     summary="Passively enrich IPs, SHA-256 hashes, or URLs via optional VirusTotal/AbuseIPDB keys",
 )
 async def enrich_observables(
@@ -129,6 +132,7 @@ async def update_alert_status(
 @router.post(
     "/analyze/network/batch-csv",
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(strict_rate_limit_dependency)],
     summary="Batch-analyze exported network flow CSV rows (Wireshark/firewall/CIC-style)",
 )
 async def analyze_network_batch_csv(
@@ -188,7 +192,7 @@ async def analyze_network_batch_csv(
                 account_id=(row.get("account_id") or None),
             )
             sub_id = f"SUB-{uuid.uuid4().hex[:12].upper()}"
-            finding = network_agent.analyze(flow, submission_id=sub_id)
+            finding = await run_in_threadpool(network_agent.analyze, flow, submission_id=sub_id)
             await persist_single_agent_result(
                 db,
                 current_user=current_user,
@@ -228,6 +232,7 @@ async def analyze_network_batch_csv(
 @router.post(
     "/analyze/user-behavior/batch-csv",
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(strict_rate_limit_dependency)],
     summary="Batch-analyze exported auth/login CSV logs grouped by account_id",
 )
 async def analyze_uba_batch_csv(
@@ -279,7 +284,8 @@ async def analyze_uba_batch_csv(
     suspicious_accounts = 0
     for acct, events in list(grouped.items())[:100]:
         sub_id = f"SUB-{uuid.uuid4().hex[:12].upper()}"
-        finding = user_behavior_agent.analyze(
+        finding = await run_in_threadpool(
+            user_behavior_agent.analyze,
             UserBehaviorAnalysisInput(account_id=acct, events=events[:500]),
             submission_id=sub_id,
         )

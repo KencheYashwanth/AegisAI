@@ -7,9 +7,11 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user, get_db, require_admin
 from app.core.constants import ApprovalStatus, Collections
+from app.core.rate_limit import strict_rate_limit_dependency
 from app.llm.analyst import SecurityLLMAnalyst
 from app.orchestration.workflow import AegisOrchestrator
 from app.schemas.common import PaginatedResponse
@@ -46,6 +48,7 @@ async def get_orchestration_graph(
     "/investigate",
     response_model=InvestigationResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(strict_rate_limit_dependency)],
     summary="Run stateful LangGraph multi-agent investigation with correlation & severity scoring",
 )
 async def run_investigation(
@@ -53,7 +56,7 @@ async def run_investigation(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> InvestigationResponse:
-    result_state = orchestrator.run(payload)
+    result_state = await run_in_threadpool(orchestrator.run, payload)
     final = result_state["final_result"]
     summary = payload.title or f"LangGraph investigation ({final['input_category']})"
     approval_ids = await persist_orchestrated_investigation(

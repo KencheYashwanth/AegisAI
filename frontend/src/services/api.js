@@ -21,6 +21,7 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401 && !window.location.pathname.startsWith('/login')) {
       localStorage.removeItem(TOKEN_KEY);
+      window.location.assign('/login');
     }
     return Promise.reject(error);
   }

@@ -35,6 +35,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from app.agents.base import compute_feature_schema_hash
 from app.agents.malware_agent.agent import MALWARE_FEATURE_ORDER
 from app.agents.network_agent.agent import NETWORK_FEATURE_ORDER
 from app.agents.phishing_agent.agent import URL_FEATURE_ORDER, extract_url_features
@@ -109,6 +110,8 @@ def _train_tabular_rf(
         {
             "dataset_source": str(dataset_path),
             "feature_columns": feature_cols,
+            "feature_schema_hash": compute_feature_schema_hash(feature_cols),
+            "model_version": "1.0.0",
             "algorithm": "Pipeline(SimpleImputer + RandomForestClassifier)",
             "split": "80/20 stratified train/test (random_state=42)",
             "rows_total": int(len(df)),
@@ -177,6 +180,8 @@ def train_user_behavior_iforest(df: pd.DataFrame, dataset_path: str, contaminati
         {
             "dataset_source": str(dataset_path),
             "feature_columns": UBA_FEATURE_ORDER,
+            "feature_schema_hash": compute_feature_schema_hash(UBA_FEATURE_ORDER),
+            "model_version": "1.0.0",
             "algorithm": "Pipeline(SimpleImputer + StandardScaler + IsolationForest)",
             "contamination": contamination,
             "rows_total": int(len(df)),

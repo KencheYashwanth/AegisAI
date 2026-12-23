@@ -113,35 +113,67 @@ def correlate_findings(
             shared_summary[field_name] = shared_vals[:10]
             score += weight
 
-    # Temporal proximity ONLY boosts an existing entity match (never correlates alone!)
+    # Optional blast-radius rule: 3+ distinct suspicious agent domains sharing the same account_id
+    account_match = next(
+        (m for m in matches if m.rule_id == "CORR_SHARED_ACCOUNT_ID"),
+        None,
+    )
+    if account_match is not None and len(account_match.matched_agents) >= 3:
+        blast_bonus = 0.20
+        matches.append(
+            CorrelationMatch(
+                rule_id="CORR_WIDE_ACCOUNT_BLAST_RADIUS",
+                description=(
+                    f"{len(account_match.matched_agents)} distinct suspicious findings "
+                    "reference the same account ID."
+                ),
+                matched_agents=account_match.matched_agents,
+                shared_entity_type="account_ids",
+                shared_values=account_match.shared_values,
+                score_contribution=blast_bonus,
+            )
+        )
+        score += blast_bonus
+
+    # Pairwise temporal proximity ONLY boosts an existing entity match (never correlates alone!).
+    # Using pairwise checks prevents one outlier timestamp from hiding other tightly clustered events.
     if matches:
         dated_findings: List[Tuple[str, datetime]] = []
         for f in suspicious:
             for ts in f.entities.timestamps:
                 parsed = _parse_iso(ts)
                 if parsed is not None:
-                    dated_findings.append((f"{f.agent_name}:{f.category}", parsed))
+                    dated_findings.append((f"{f.agent_name}:{f.category}", parsed.replace(tzinfo=None)))
                     break
-        if len(dated_findings) >= 2:
-            # Normalize naive vs aware datetimes cautiously
-            times = [dt.replace(tzinfo=None) for _, dt in dated_findings]
-            delta_minutes = (max(times) - min(times)).total_seconds() / 60.0
-            if delta_minutes <= window_min:
-                bonus = 0.20
-                matches.append(
-                    CorrelationMatch(
-                        rule_id="CORR_TEMPORAL_PROXIMITY",
-                        description=(
-                            f"Entity-linked findings occurred within {delta_minutes:.1f} minutes "
-                            f"(window limit: {window_min} min)."
-                        ),
-                        matched_agents=sorted({a for a, _ in dated_findings}),
-                        shared_entity_type="timestamps",
-                        shared_values=[f"delta_minutes={delta_minutes:.1f}"],
-                        score_contribution=bonus,
-                    )
+        close_pairs: List[Tuple[str, str, float]] = []
+        for i in range(len(dated_findings)):
+            for j in range(i + 1, len(dated_findings)):
+                label_a, dt_a = dated_findings[i]
+                label_b, dt_b = dated_findings[j]
+                delta_min = abs((dt_a - dt_b).total_seconds()) / 60.0
+                if delta_min <= window_min:
+                    close_pairs.append((label_a, label_b, delta_min))
+        if close_pairs:
+            min_delta = min(p[2] for p in close_pairs)
+            clustered_agents = sorted({a for p in close_pairs for a in (p[0], p[1])})
+            bonus = 0.20
+            matches.append(
+                CorrelationMatch(
+                    rule_id="CORR_TEMPORAL_PROXIMITY",
+                    description=(
+                        f"{len(close_pairs)} entity-linked finding pair(s) occurred within "
+                        f"{window_min} minutes (closest pair: {min_delta:.1f} min)."
+                    ),
+                    matched_agents=clustered_agents,
+                    shared_entity_type="timestamps",
+                    shared_values=[
+                        f"min_delta_minutes={min_delta:.1f}",
+                        f"pair_count={len(close_pairs)}",
+                    ],
+                    score_contribution=bonus,
                 )
-                score += bonus
+            )
+            score += bonus
 
     final_score = round(min(score, 1.0), 4)
     is_correlated = len(matches) > 0 and final_score >= corr_threshold

@@ -250,7 +250,9 @@ class PhishingDetectionAgent:
     """Specialized agent for passive URL and email phishing detection."""
 
     def __init__(self) -> None:
-        self._url_model, self._url_meta = load_model_artifact("phishing_url_model.joblib")
+        self._url_model, self._url_meta = load_model_artifact(
+            "phishing_url_model.joblib", expected_features=URL_FEATURE_ORDER
+        )
         self._email_model, self._email_meta = load_model_artifact("phishing_email_pipeline.joblib")
 
     def _run_url_ml(self, feat: Dict[str, Any]) -> Optional[MLPredictionInfo]:

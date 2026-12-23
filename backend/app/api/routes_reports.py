@@ -10,6 +10,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user, get_db, require_admin
 from app.api.routes_investigations import orchestrator
@@ -71,7 +72,7 @@ async def regenerate_incident_analysis(
         "user_behavior_findings": [f for f in findings if f.get("agent_name") == "user_behavior_agent"],
         "errors": [],
     }
-    llm_output = llm_analyst.analyze_state(synthetic_state)
+    llm_output = await run_in_threadpool(llm_analyst.analyze_state, synthetic_state)
     now = datetime.now(timezone.utc)
     await db[Collections.CONSOLIDATED_INCIDENTS].update_one(
         {"incident_id": incident_id},

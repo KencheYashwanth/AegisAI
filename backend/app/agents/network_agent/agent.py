@@ -73,7 +73,9 @@ class NetworkThreatAgent:
     """Specialized agent for network flow intrusion and anomaly detection."""
 
     def __init__(self) -> None:
-        self._model, self._model_meta = load_model_artifact("network_classifier.joblib")
+        self._model, self._model_meta = load_model_artifact(
+            "network_classifier.joblib", expected_features=NETWORK_FEATURE_ORDER
+        )
 
     def extract_features(self, flow: NetworkFlowInput) -> Dict[str, Any]:
         total_packets = flow.packets_sent + flow.packets_received

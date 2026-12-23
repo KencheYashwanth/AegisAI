@@ -24,7 +24,7 @@
 - [x] **Phase 4:** LangGraph 9-Node Orchestration, Cross-Domain Correlation & 5-Level Severity Scoring
 - [x] **Phase 5:** Live Google Gemini (`gemini-3.5-flash-lite`) Analyst, Offline Grounded Fallback & Downloadable `.md`/`.json` Reports
 - [x] **Phase 6:** React.js + Vite Dark SOC Dashboard (all 9 routed pages — 7 authenticated + Login/Register — connected to live APIs with `React.lazy()` code splitting)
-- [x] **Phase 7:** Full-Stack Verification (`23/23` pytest, `8/8` live E2E MongoDB + Gemini scenario, `37` OpenAPI routes, zero-warning `vite build`)
+- [x] **Phase 7:** Full-Stack Verification (`26/26` pytest in `16.5s`, `3/3` Vitest smoke tests, `8/8` live E2E MongoDB + Gemini scenario, `37` OpenAPI routes, zero-warning `vite build`)
 - [x] **Phase 8:** Final Documentation, Production Ops Upgrades (Model Registry, optional VirusTotal/AbuseIPDB enrichment, CSV batch ingestion, Docker Compose, GitHub Actions CI & PowerShell launcher)
 
 ---
@@ -103,7 +103,7 @@ npm run build
 
 - [PHASE1_SPEC.md](documentation/PHASE1_SPEC.md) — Consolidated academic requirements, literature review gap & roadmap
 - [ARCHITECTURE.md](documentation/ARCHITECTURE.md) — Four-tier architecture, LangGraph 9-node workflow, correlation & severity scoring
-- [API_AND_DATABASE.md](documentation/API_AND_DATABASE.md) — All `31` REST endpoints & `12` MongoDB collections with indexes
+- [API_AND_DATABASE.md](documentation/API_AND_DATABASE.md) — All `37` REST endpoints & `12` MongoDB collections with indexes
 - [ML_AND_LLM_GUIDE.md](documentation/ML_AND_LLM_GUIDE.md) — Detection baselines, dataset training CLI & Gemini analyst grounding
 - [TESTING_AND_LIMITATIONS.md](documentation/TESTING_AND_LIMITATIONS.md) — Verified test results, honest limitations & future enhancements
 

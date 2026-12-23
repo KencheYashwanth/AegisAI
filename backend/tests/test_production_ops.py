@@ -100,3 +100,40 @@ def test_network_and_uba_csv_batch_ingestion_and_alert_triage(ops_client):
     ub = u_res.json()
     assert ub["accounts_analyzed"] == 2
     assert ub["suspicious_accounts"] == 1
+
+
+def test_strict_rate_limiter_protects_expensive_routes(ops_client):
+    from app.core import rate_limit
+
+    client, headers, _db = ops_client
+    rate_limit._strict_limiter = rate_limit.InMemoryRateLimiter(max_requests=2, window_seconds=60)
+    payload = {"ips": ["10.0.0.1"], "sha256_hashes": [], "urls": []}
+    assert client.post("/api/v1/threat-intel/enrich", headers=headers, json=payload).status_code == 200
+    assert client.post("/api/v1/threat-intel/enrich", headers=headers, json=payload).status_code == 200
+    blocked = client.post("/api/v1/threat-intel/enrich", headers=headers, json=payload)
+    assert blocked.status_code == 429
+
+
+def test_feature_schema_hash_rejects_mismatched_model_artifact(tmp_path, monkeypatch):
+    import json
+    import joblib
+    from app.agents.base import compute_feature_schema_hash, load_model_artifact
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "TRAINED_MODELS_DIR", str(tmp_path))
+
+    model_path = tmp_path / "dummy.joblib"
+    joblib.dump({"stub": True}, model_path)
+    meta_path = model_path.with_suffix(".meta.json")
+
+    # Wrong hash must be rejected safely
+    meta_path.write_text(json.dumps({"feature_schema_hash": "deadbeef00000000"}), encoding="utf-8")
+    obj, meta = load_model_artifact("dummy.joblib", expected_features=["a", "b"])
+    assert obj is None and meta is None
+
+    # Matching hash loads cleanly
+    good_hash = compute_feature_schema_hash(["a", "b"])
+    meta_path.write_text(json.dumps({"feature_schema_hash": good_hash}), encoding="utf-8")
+    obj2, meta2 = load_model_artifact("dummy.joblib", expected_features=["a", "b"])
+    assert obj2 == {"stub": True} and meta2["feature_schema_hash"] == good_hash

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -58,10 +59,22 @@ def compute_rule_confidence(indicators: List[EvidenceIndicator]) -> float:
     return round(min(1.0 - complement, 0.98), 4)
 
 
+def compute_feature_schema_hash(feature_order: List[str]) -> str:
+    """Deterministic hash of ordered feature names to detect train/serve schema drift."""
+    payload = "|".join(feature_order).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
 def load_model_artifact(
     filename: str,
+    expected_features: Optional[List[str]] = None,
 ) -> Tuple[Optional[Any], Optional[Dict[str, Any]]]:
-    """Load a trained `.joblib` artifact and companion `.meta.json` if present."""
+    """Load a trained `.joblib` artifact and companion `.meta.json` if present.
+
+    If `expected_features` is supplied and metadata contains a mismatched
+    `feature_schema_hash`, the artifact is safely rejected so agents fall back
+    to deterministic rules instead of scoring misaligned columns.
+    """
     settings = get_settings()
     model_path: Path = settings.trained_models_path / filename
     if not model_path.exists():
@@ -74,6 +87,17 @@ def load_model_artifact(
             metadata = json.loads(meta_path.read_text(encoding="utf-8"))
         except Exception as exc:
             logger.warning("Failed reading metadata '%s': %s", meta_path.name, exc)
+
+    if expected_features and metadata.get("feature_schema_hash"):
+        expected_hash = compute_feature_schema_hash(expected_features)
+        if metadata["feature_schema_hash"] != expected_hash:
+            logger.error(
+                "Rejecting ML artifact '%s': feature schema hash mismatch (found=%s, expected=%s).",
+                model_path.name,
+                metadata["feature_schema_hash"],
+                expected_hash,
+            )
+            return None, None
 
     try:
         artifact = joblib.load(model_path)

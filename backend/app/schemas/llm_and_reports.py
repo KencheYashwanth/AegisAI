@@ -27,6 +27,7 @@ class LLMAnalystContent(BaseModel):
 class LLMAnalystReport(LLMAnalystContent):
     provider_mode: Literal["gemini_live", "offline_evidence_fallback"]
     model_name: str
+    prompt_version: str = "v1.1"
     fallback_reason: Optional[str] = None
     safety_notice: str = (
         "Explanation generated strictly from supplied detection evidence. "

@@ -12,6 +12,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from starlette.concurrency import run_in_threadpool
 
 from app.agents.malware_agent.agent import MalwareIndicatorAgent
 from app.agents.network_agent.agent import NetworkThreatAgent
@@ -20,6 +21,7 @@ from app.agents.user_behavior_agent.agent import UserBehaviorAgent
 from app.api.deps import get_current_user, get_db
 from app.core.config import get_settings
 from app.core.constants import ALLOWED_UPLOAD_EXTENSIONS, Collections, InputCategory
+from app.core.rate_limit import rate_limit_dependency
 from app.schemas.agents import (
     AgentFinding,
     EmailAnalysisInput,
@@ -43,6 +45,7 @@ user_behavior_agent = UserBehaviorAgent()
     "/analyze/network",
     response_model=AgentFinding,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency)],
     summary="Analyze network flow telemetry using Agent 1 (Network Threat Agent)",
 )
 async def analyze_network(
@@ -51,7 +54,7 @@ async def analyze_network(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> AgentFinding:
     sub_id = f"SUB-{uuid.uuid4().hex[:12].upper()}"
-    finding = network_agent.analyze(payload, submission_id=sub_id)
+    finding = await run_in_threadpool(network_agent.analyze, payload, submission_id=sub_id)
     await persist_single_agent_result(
         db,
         current_user=current_user,
@@ -67,6 +70,7 @@ async def analyze_network(
     "/analyze/url",
     response_model=AgentFinding,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency)],
     summary="Passively analyze a suspicious URL using Agent 2 (Phishing Agent)",
 )
 async def analyze_url(
@@ -75,7 +79,7 @@ async def analyze_url(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> AgentFinding:
     sub_id = f"SUB-{uuid.uuid4().hex[:12].upper()}"
-    finding = phishing_agent.analyze_url(payload, submission_id=sub_id)
+    finding = await run_in_threadpool(phishing_agent.analyze_url, payload, submission_id=sub_id)
     await persist_single_agent_result(
         db,
         current_user=current_user,
@@ -91,6 +95,7 @@ async def analyze_url(
     "/analyze/email",
     response_model=AgentFinding,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency)],
     summary="Analyze suspicious email content using Agent 2 (Phishing Agent)",
 )
 async def analyze_email(
@@ -99,7 +104,7 @@ async def analyze_email(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> AgentFinding:
     sub_id = f"SUB-{uuid.uuid4().hex[:12].upper()}"
-    finding = phishing_agent.analyze_email(payload, submission_id=sub_id)
+    finding = await run_in_threadpool(phishing_agent.analyze_email, payload, submission_id=sub_id)
     await persist_single_agent_result(
         db,
         current_user=current_user,
@@ -115,6 +120,7 @@ async def analyze_email(
     "/analyze/malware",
     response_model=AgentFinding,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency)],
     summary="Safely perform static-only analysis on an uploaded file (NEVER executes)",
 )
 async def analyze_malware_file(
@@ -146,7 +152,8 @@ async def analyze_malware_file(
         )
 
     sub_id = f"SUB-{uuid.uuid4().hex[:12].upper()}"
-    finding = malware_agent.analyze_bytes(
+    finding = await run_in_threadpool(
+        malware_agent.analyze_bytes,
         filename=safe_name,
         content=content,
         declared_mime=file.content_type,
@@ -170,6 +177,7 @@ async def analyze_malware_file(
     "/analyze/user-behavior",
     response_model=AgentFinding,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency)],
     summary="Analyze user activity logs for anomalies using Agent 4 (User Behaviour Agent)",
 )
 async def analyze_user_behavior(
@@ -178,7 +186,7 @@ async def analyze_user_behavior(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> AgentFinding:
     sub_id = f"SUB-{uuid.uuid4().hex[:12].upper()}"
-    finding = user_behavior_agent.analyze(payload, submission_id=sub_id)
+    finding = await run_in_threadpool(user_behavior_agent.analyze, payload, submission_id=sub_id)
     await persist_single_agent_result(
         db,
         current_user=current_user,
