@@ -1,0 +1,43 @@
+# AegisAI Backend Dependencies (Phased)
+# Install in Phase 2 once virtual environment is activated:
+#   pip install -r backend/requirements.txt
+
+# --- Phase 2: Core API, Validation, Auth & MongoDB ---
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+python-dotenv>=1.0.1
+pymongo>=4.9.0
+motor>=3.6.0
+PyJWT>=2.9.0
+pwdlib[argon2]>=0.2.1
+python-multipart>=0.0.9
+httpx>=0.27.0
+email-validator>=2.2.0
+
+# --- Phase 3: Machine Learning & Data Analysis ---
+# Note: Verify wheel availability on Python 3.14 before pinning exact versions.
+numpy>=2.0.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+joblib>=1.4.0
+
+# --- Phase 4: LangGraph Multi-Agent Orchestration ---
+langgraph>=0.2.0
+langchain-core>=0.3.0
+
+# --- Phase 5: LLM Analyst (Confirmed primary: Google Gemini API) ---
+google-genai>=1.0.0
+# Optional alternatives:
+# openai>=1.50.0
+# langchain-ollama>=0.2.0
+# transformers>=4.45.0
+# torch>=2.5.0        # Only if justified for a specific model or local HF inference
+
+# --- Phase 3 Optional (evaluate during ML experiments) ---
+# xgboost>=2.1.0
+
+# --- Phase 7: Testing ---
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
